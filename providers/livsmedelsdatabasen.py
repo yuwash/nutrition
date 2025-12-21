@@ -1,20 +1,14 @@
 from __future__ import print_function
-import os
-import os.path
 import sys
-from appdirs import user_data_dir
 from bs4 import BeautifulSoup
-import dataset
 import requests
 import nutrition
+from . import dataset_cache
 
 
 class LivsmedelsdatabasenNutritionProvider(object):
     """use the Livsmedelsdatabasen API of the Livsmedelsverket"""
-    data_path = user_data_dir("nutrition", "yuwash.eu")
-    db_path = os.path.join(data_path, "nutrition.db")
-    cache_filename_pattern = os.path.join(
-        data_path, "livsmedelsdatabasen_{api_method}_{version}")
+    TABLE_NAME = "food_nutrition_facts"
 
     api_url = "http://www7.slv.se/apilivsmedel/LivsmedelService.svc/Livsmedel/"
     api_version = "20230101"
@@ -46,13 +40,19 @@ class LivsmedelsdatabasenNutritionProvider(object):
     }
 
     def __init__(self):
-        if not os.path.exists(self.data_path):
-            os.mkdir(self.data_path)
-        self.prepare_cache()
+        self.cache = dataset_cache.DatasetCache(self)
+        self.cache.prepare(
+            self.api_url_suffixes.keys(),
+            self.TABLE_NAME,
+            self.iter_food_nutrition_facts,
+        )
+
+    def get_api_data(self, api_method):
+        response = requests.get(self.get_full_url(api_method))
+        return response.content
 
     def get_soup(self, api_method):
-        with open(self.get_cache_filename(api_method)) as cache_file:
-            return BeautifulSoup(cache_file, "xml")
+        return BeautifulSoup(self.cache.get_raw_data(api_method), "xml")
 
     @classmethod
     def get_basic_food_data(cls, food_soup):
@@ -98,10 +98,8 @@ class LivsmedelsdatabasenNutritionProvider(object):
             yield data
 
     def get_food_nutrition_facts(self, food_name):
-        table_name = "food_nutrition_facts"
-        table = self.db[table_name]
-        entry = table.find_one(name=food_name)
-        if entry is None:
+        entry = self.cache.db[self.TABLE_NAME].find_one(name=food_name)
+        if not entry:
             return None
         return {
             attr: nutrition.NutritionFactsField(attr, value)
@@ -115,42 +113,11 @@ class LivsmedelsdatabasenNutritionProvider(object):
         entries = table.find(name={"like": "%{}%".format(keyword)})
         return [entry["name"] for entry in entries]
 
-    def get_cache_filename(self, api_method):
-        return self.cache_filename_pattern.format(
-            api_method=api_method, version=self.api_version)
-
     def get_full_url(self, api_method):
         return (
             self.api_url
             + self.api_url_suffixes[api_method]
             + self.api_version
         )
+    
 
-    @property
-    def db(self):
-        return dataset.connect("sqlite:///" + self.db_path)
-
-    def prepare_cache(self):
-        created_files = {}
-        if os.path.exists(self.db_path):
-            return created_files
-        print("Preparing cache {}".format(self.db_path))
-        for api_method in self.api_url_suffixes:
-            cache_filename = self.get_cache_filename(api_method)
-            if os.path.exists(cache_filename):
-                continue
-            response = requests.get(self.get_full_url(api_method))
-            if response.status_code != requests.codes.ok:
-                soup = BeautifulSoup(response.text, "html.parser")
-                print("".join(soup.find("body").strings), file=sys.stderr)
-                raise RuntimeError(
-                    "API returned {}".format(response.status_code))
-            with open(cache_filename, 'wb') as cache_file:
-                cache_file.write(response.content)
-                created_files[api_method] = cache_filename
-        print("Downloaded. Importing into database…")
-        table_name = "food_nutrition_facts"
-        table = self.db[table_name]
-        table.insert_many(tuple(self.iter_food_nutrition_facts()))
-        # doesn’t seem to work without converting it into a list/tuple
-        return created_files
