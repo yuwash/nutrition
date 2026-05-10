@@ -1,5 +1,17 @@
 # nutrition
-python library for nutritional information 
+python library for nutritional information
+
+## Installation
+
+This project uses `uv` for dependency management.
+Dependencies should get automatically installed when running the application
+like this (`uv run` part omitted in the Usage section):
+
+```bash
+uv run python main.py <food_name>
+```
+
+## Usage
 
 Support for the first backend using the CC-BY 4.0-licensed
 [livsmidelsdatabasen](https://www.livsmedelsverket.se/om-oss/psidata/livsmedelsdatabasen)
