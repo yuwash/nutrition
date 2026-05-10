@@ -2,7 +2,7 @@ from __future__ import print_function
 import os
 import os.path
 import sys
-from appdirs import user_data_dir
+from platformdirs import user_data_dir
 from bs4 import BeautifulSoup
 import dataset
 import requests
