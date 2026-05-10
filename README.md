@@ -1,4 +1,9 @@
 # nutrition
+
+| :warning: **Currently unusable** |
+| --- |
+| As the Livsmedelsverket API has apparently been shut down and I’m not actively working on supporting a different provider, this tool is not usable for the foreseeable future. |
+
 python library for nutritional information
 
 ## Installation
